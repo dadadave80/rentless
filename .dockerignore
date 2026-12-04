@@ -1,0 +1,17 @@
+**
+!package.json
+!bun.lock
+!web/
+web/*
+!web/package.json
+!agent/
+agent/*
+!agent/Dockerfile
+!agent/package.json
+!agent/src/
+!agent/src/**
+!generated/
+!generated/**
+!identity/
+identity/*
+!identity/index.ts

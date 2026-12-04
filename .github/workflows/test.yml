@@ -30,3 +30,7 @@ jobs:
           version: v1.10.1
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Build agent runtime image
+        run: docker build --file agent/Dockerfile --tag rentless-agent-ci .
+      - name: Load agent entry point in its production container
+        run: docker run --rm --entrypoint bun rentless-agent-ci -e 'await import("./agent/src/main.ts")'

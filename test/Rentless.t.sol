@@ -346,8 +346,9 @@ contract RentlessTest is RentlessFixture {
         app.payRent(id, at);
         (,,,, address schedule) = app.position(id);
         assertEq(schedule, address(0));
-        assertEq(assets(id), PRINCIPAL - bill);
-        assertEq(usd.balanceOf(PROVIDER), 3 * bill);
+        uint256 threeBills = (uint256(ANNUAL) * 3 * PERIOD + 365 days - 1) / 365 days;
+        assertEq(assets(id), PRINCIPAL - (threeBills - 2 * bill));
+        assertEq(usd.balanceOf(PROVIDER), threeBills);
         HSS.configure(false, 22);
         vm.prank(AGENT);
         app.armRent(id);
@@ -376,6 +377,23 @@ contract RentlessTest is RentlessFixture {
         vm.prank(AGENT);
         vm.expectRevert(IRentless.ScheduleExists.selector);
         app.armRent(id);
+    }
+
+    function testFrequentSettlementAndCatchUpChargeTheSameRent() public {
+        bytes32 sku = keccak256("fractional-invoice");
+        publish(sku, 1);
+        uint256 regular = endow(sku);
+        uint256 late = endow(sku);
+        uint64 firstDue = due(late);
+        for (uint256 i; i < 4; ++i) {
+            uint64 at = due(regular);
+            vm.warp(at);
+            app.payRent(regular, at);
+        }
+        app.payRent(late, firstDue);
+        assertEq(due(regular), due(late));
+        assertEq(assets(regular), assets(late));
+        assertEq(usd.balanceOf(PROVIDER), 2);
     }
 
     function testBookingBudgetCanOnlyReturnToAdmin() public {
@@ -430,6 +448,37 @@ contract RentlessTest is RentlessFixture {
         app.windDown(id, HOLDER);
         assertGt(usd.balanceOf(HOLDER), before);
         assertEq(usd.balanceOf(PROVIDER) + usd.balanceOf(HOLDER) - before, PRINCIPAL);
+    }
+
+    function testHolderCanExitWhenProviderCannotReceiveTheAsset() public {
+        uint256 id = endow(SMALL);
+        uint256 other = endow(LARGE);
+        uint256 bill = (uint256(ANNUAL) * PERIOD + 365 days - 1) / 365 days;
+        uint256 subsidy = bill / 2;
+        vm.prank(HOLDER);
+        app.fundSimulationReserve(subsidy);
+        uint64 at = due(id);
+        vm.warp(at);
+        vm.mockCall(address(usd), abi.encodeCall(IERC20.transfer, (PROVIDER, bill)), abi.encode(false));
+        vm.expectRevert(abi.encodeWithSelector(IERC4626.SafeERC20FailedOperation.selector, address(usd)));
+        app.payRent(id, at);
+        assertEq(due(id), at);
+
+        IERC4626 vault = IERC4626(address(app));
+        uint256 creditedShares = vault.previewWithdraw(bill);
+        uint256 before = usd.balanceOf(HOLDER);
+        vm.expectEmit(address(app));
+        emit IRentless.RentCreditedInShares(id, PROVIDER, bill, subsidy, creditedShares);
+        vm.prank(HOLDER);
+        app.windDown(id, HOLDER);
+        assertEq(usd.balanceOf(HOLDER) - before, PRINCIPAL - (bill - subsidy));
+        assertEq(app.simulationReserve(), 0);
+        assertEq(assets(other), 2 * PRINCIPAL);
+        assertEq(usd.balanceOf(PROVIDER), 0);
+        assertEq(vault.balanceOf(PROVIDER), creditedShares);
+        vm.prank(PROVIDER);
+        assertEq(vault.redeem(creditedShares, address(0xbeef), PROVIDER), bill);
+        assertEq(usd.balanceOf(address(0xbeef)), bill);
     }
 
     function testSlotFreshDeploymentAndChainGuard() public {

@@ -48,6 +48,9 @@ interface IRentless {
     event RentPaid(
         uint256 indexed machineId, address indexed provider, uint256 rentUsd6, uint256 yieldUsd6, uint64 dueAt
     );
+    event RentCreditedInShares(
+        uint256 indexed machineId, address indexed provider, uint256 rentUsd6, uint256 yieldUsd6, uint256 shares
+    );
     event RentCaughtUp(uint256 indexed machineId, uint64 firstDueAt, uint64 lastDueAt, uint256 periods);
     event RentShortfall(uint256 indexed machineId, uint256 unpaidUsd6);
     event SimulationReserveFunded(address indexed payer, uint256 assetsUsd6);

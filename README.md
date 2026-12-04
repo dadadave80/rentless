@@ -2,7 +2,7 @@
 
 Rentless sells signed cloud-compute prices to agents. An ERC-4626 vault holds the capital behind each ERC-1155 machine. Hedera Schedule Service books its recurring testnet rent. Buyers use an ENSv2 name on Ethereum Sepolia to discover the feed and verify who gets paid.
 
-**[Open the public dashboard](https://rentless-lemon.vercel.app)** · [Deployment evidence](docs/spikes.md) · [Agent setup](agent/README.md) · [Demo script](docs/demo.md)
+**[Open the public dashboard](https://rentless-compute.vercel.app)** · [Deployment evidence](docs/spikes.md) · [Agent setup](agent/README.md) · [Demo script](docs/demo.md)
 
 The public dashboard currently reads Hedera and two public cloud catalogs. The signed-feed, endowment, decision, books and rent panels depend on a confirmed product deployment and HCS topic. The release manifest is intentionally empty until the factory receipt is available. The public name, first Hedera sale and recurring rent have not been proven. The economics and native service integration have been exercised locally with a real Diamond and system-service doubles.
 

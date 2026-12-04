@@ -64,6 +64,7 @@ test("signed native transfer survives a lost settle response and credits the ord
               transaction_id: transactionId
                 .replace("@", "-")
                 .replace(/\.(\d+)$/, "-$1"),
+              name: "CRYPTOTRANSFER",
               result: "SUCCESS",
               nonce: 0,
               scheduled: false,
@@ -172,6 +173,7 @@ test("an independent utilization input uses earned USDC once, within the operato
             transactions: [
               {
                 transaction_id: paid,
+                name: "CRYPTOTRANSFER",
                 result: "SUCCESS",
                 nonce: 0,
                 scheduled: false,

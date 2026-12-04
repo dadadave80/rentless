@@ -5,6 +5,7 @@ import {IRentless, RentlessConfig} from "./IRentless.sol";
 import {AccessControlLib} from "@lattice/access/libraries/AccessControlLib.sol";
 import {IERC4626} from "@lattice/interfaces/tokens/IERC4626.sol";
 import {CircuitBreakerLib} from "@lattice/security/libraries/CircuitBreakerLib.sol";
+import {ERC20Lib} from "@lattice/tokens/ERC20/libraries/ERC20Lib.sol";
 import {ERC4626Lib} from "@lattice/tokens/ERC4626/libraries/ERC4626Lib.sol";
 import {Math} from "@lattice/utils/libraries/math/Math.sol";
 
@@ -27,6 +28,7 @@ struct Machine {
     uint64 dueAt;
     address schedule;
     bool automation;
+    uint32 rentRoundingCredit;
 }
 
 /// @custom:storage-location erc7201:rentless.storage.Endowment
@@ -95,7 +97,7 @@ library RentlessLib {
     // Rent terms and the simulated yield entitlement are fixed at period start. Each paid unit is backed by assets.
     function settle(uint256 _id, Machine storage _machine, uint256 _elapsed, bool _closing) internal {
         RentlessState storage s = state();
-        uint256 rent = Math.ceilDiv(uint256(_machine.billedAnnualUsd6) * _elapsed, 365 days);
+        uint256 rent = _accrueRent(_machine, _elapsed);
         if (rent == 0) return;
         uint256 subsidized = Math.min(
             rent,
@@ -112,9 +114,44 @@ library RentlessLib {
             principal = available;
             rent = principal + subsidized;
         }
-        IERC4626 vault = IERC4626(address(this));
-        if (subsidized != 0) s.reserveShares -= vault.withdraw(subsidized, s.config.provider, address(this));
-        if (principal != 0) _machine.shares -= vault.withdraw(principal, s.config.provider, address(this));
-        emit IRentless.RentPaid(_id, s.config.provider, rent, subsidized, _machine.dueAt);
+        if (rent != 0) _disburse(_id, _machine, rent, subsidized, _closing);
+    }
+
+    function _accrueRent(Machine storage _machine, uint256 _elapsed) private returns (uint256 rent_) {
+        // Carry the fraction prepaid by a previous ceiling, in micro-USD times seconds.
+        uint256 accrued = uint256(_machine.billedAnnualUsd6) * _elapsed;
+        uint256 credit = _machine.rentRoundingCredit;
+        if (accrued <= credit) {
+            _machine.rentRoundingCredit = uint32(credit - accrued);
+            return 0;
+        }
+        accrued -= credit;
+        rent_ = Math.ceilDiv(accrued, 365 days);
+        _machine.rentRoundingCredit = uint32(rent_ * 365 days - accrued);
+    }
+
+    function _disburse(uint256 _id, Machine storage _machine, uint256 _rent, uint256 _subsidized, bool _closing)
+        private
+    {
+        RentlessState storage s = state();
+        uint256 reserveDebit = _subsidized == 0 ? 0 : ERC4626Lib.previewWithdraw(_subsidized);
+        address provider = s.config.provider;
+        uint256 shares;
+        try IERC4626(address(this)).withdraw(_rent, provider, address(this)) returns (uint256 burned_) {
+            shares = burned_;
+            emit IRentless.RentPaid(_id, provider, _rent, _subsidized, _machine.dueAt);
+        } catch (bytes memory reason) {
+            if (!_closing || bytes4(reason) != IERC4626.SafeERC20FailedOperation.selector) {
+                assembly ("memory-safe") {
+                    revert(add(reason, 0x20), mload(reason))
+                }
+            }
+            // A provider unable to receive the asset can redeem these shares to an eligible account.
+            shares = ERC4626Lib.previewWithdraw(_rent);
+            ERC20Lib._transfer(address(this), provider, shares);
+            emit IRentless.RentCreditedInShares(_id, provider, _rent, _subsidized, shares);
+        }
+        s.reserveShares -= reserveDebit;
+        _machine.shares -= shares - reserveDebit;
     }
 }

@@ -1,7 +1,7 @@
 import { accountId, key, owners, positive } from "./config";
 import { signPayment, validatePurchase } from "./native";
 import { decode, network, usdc, type Quote, type Resource } from "./payments";
-import { confirmed } from "./mirror-settlement";
+import { confirmed, mirrorPastExpiry } from "./mirror-settlement";
 import { Store } from "./store";
 
 type Metric = { utilizationPct: number; observedAt: number };
@@ -175,31 +175,19 @@ async function completeInput(
     found = found ?? (await confirmed(pending, mirror));
   }
   if (!found) {
-    if (Number.isFinite(expires) && Date.now() / 1000 > expires + 600) {
-      const newest = await fetch(
-        new URL("/api/v1/transactions?order=desc&limit=1", mirror),
-        { redirect: "error", signal: AbortSignal.timeout(10000) },
-      );
-      if (newest.ok) {
-        const body = (await newest.json()) as {
-          transactions: { consensus_timestamp: string }[];
-        };
-        if (
-          Number(body.transactions[0]?.consensus_timestamp) > expires + 600 &&
-          !(await confirmed(pending, mirror))
-        ) {
-          store.db.transaction(() => {
-            store.set("input:last", {
-              ...pending,
-              metric: undefined,
-              status: "expired",
-            });
-            store.set("input:pending", null);
-          })();
-        }
-      }
+    if (!(await mirrorPastExpiry(mirror, expires))) return;
+    found = await confirmed(pending, mirror);
+    if (!found) {
+      store.db.transaction(() => {
+        store.set("input:last", {
+          ...pending,
+          metric: undefined,
+          status: "expired",
+        });
+        store.set("input:pending", null);
+      })();
+      return;
     }
-    return;
   }
   store.db.transaction(() => {
     store.log(pending.id, {

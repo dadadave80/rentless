@@ -4,6 +4,20 @@ const usdc = "0.0.429274";
 export function mirrorTx(id: string) {
   return id.replace("@", "-").replace(/\.(\d+)$/, "-$1");
 }
+// Give the indexer ten minutes beyond the transaction's last valid second.
+export async function mirrorPastExpiry(mirror: string, expires: number) {
+  if (!Number.isFinite(expires) || Date.now() / 1000 <= expires + 600)
+    return false;
+  const newest = await fetch(
+    new URL("/api/v1/transactions?order=desc&limit=1", mirror),
+    { redirect: "error", signal: AbortSignal.timeout(10000) },
+  );
+  if (!newest.ok) return false;
+  const body = (await newest.json()) as {
+    transactions: { consensus_timestamp: string }[];
+  };
+  return Number(body.transactions[0]?.consensus_timestamp) > expires + 600;
+}
 export type MirrorTx = {
   transaction_id: string;
   result: string;
@@ -18,6 +32,7 @@ export type MirrorTx = {
 export function matches(receipt: MirrorTx, q: BaseQuote, payer: string) {
   if (
     q.asset !== usdc ||
+    receipt.name !== "CRYPTOTRANSFER" ||
     receipt.result !== "SUCCESS" ||
     receipt.nonce !== 0 ||
     receipt.scheduled

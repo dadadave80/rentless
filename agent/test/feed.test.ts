@@ -202,6 +202,7 @@ describe("x402", () => {
   });
   test("recovery matches exact testnet token debits and credits", () => {
     const tx = {
+      name: "CRYPTOTRANSFER",
       result: "SUCCESS",
       nonce: 0,
       scheduled: false,
@@ -211,6 +212,7 @@ describe("x402", () => {
       ],
     } as MirrorTx;
     expect(matches(tx, q, "0.0.99")).toBe(true);
+    expect(matches({ ...tx, name: "CONTRACTCALL" }, q, "0.0.99")).toBe(false);
     expect(matches({ ...tx, result: "INVALID_SIGNATURE" }, q, "0.0.99")).toBe(
       false,
     );

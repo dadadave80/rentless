@@ -105,15 +105,7 @@ async function transact(c: Signer, store: Store, id: string, data: Hex) {
     found ?? (await c.rpc.waitForTransactionReceipt({ hash, timeout: 90000 }));
   const fee =
     (receipt.gasUsed * receipt.effectiveGasPrice + 9999999999n) / 10000000000n;
-  store.log("gas:" + hash, {
-    v: 1,
-    kind: "ledger",
-    category: "network-fee",
-    unit: "tinybar",
-    amount: String(fee),
-    counterparty: "Hedera",
-    tx: hash,
-  });
+  store.logEvmFee(hash, fee, "agent");
   return { hash, status: receipt.status };
 }
 
@@ -450,12 +442,24 @@ export async function maintainRent(store: Store, chain: Chain) {
         functionName: "armRent",
         args: [position],
       });
-  const result = await transact(
-    c,
-    store,
-    "rent-maintenance:" + method + ":" + position + ":" + details[3],
-    data,
+  const id = "rent-maintenance:" + method + ":" + position + ":" + details[3];
+  await submitRentMaintenance(store, id, (attempt) =>
+    transact(c, store, attempt, data),
   );
-  if (result.status !== "success")
+}
+
+export async function submitRentMaintenance(
+  store: Store,
+  id: string,
+  submit: (
+    attempt: string,
+  ) => Promise<{ status: "success" | "reverted"; hash: Hex }>,
+) {
+  const priorRevert = store.get<Hex>("rent-reverted:" + id);
+  const result = await submit(priorRevert ? id + ":after:" + priorRevert : id);
+  if (result.status === "reverted") {
+    // Only final consensus failure releases the next attempt to sign a fresh transaction.
+    store.set("rent-reverted:" + id, result.hash);
     throw Error("Rent maintenance reverted: " + result.hash);
+  }
 }

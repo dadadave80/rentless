@@ -20,7 +20,7 @@ if (merchant.account !== payTo || merchant.deleted !== false)
 const recorded = deployments[296]?.address;
 const diamond = addr(
   process.env.RENTLESS_DIAMOND_ADDRESS || recorded || "",
-  "S1 Diamond",
+  "Rentless product Diamond",
 );
 if (recorded && !isAddressEqual(diamond, recorded))
   throw Error("Override differs from recorded Hedera deployment");

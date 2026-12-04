@@ -6,6 +6,8 @@ import type { Price } from "../../agent/src/prices";
 import { Buyer } from "./buyer";
 import {
   names,
+  hasFreshFixing,
+  zeroYieldRunway,
   scan,
   skus,
   timestamp,
@@ -121,12 +123,13 @@ export function Dashboard({ initialName }: { initialName: string | null }) {
   const reserve = protocol ? protocol.buffer / 10000 : null;
   const reference =
     !current && catalog?.prices.find((p) => p.sku === "lightsail-nano");
+  const runway = zeroYieldRunway(current, protocol?.rows ?? []);
   const coverage =
-    health === null
+    !current || !protocol
       ? "Awaiting endowment"
-      : health < 1
+      : BigInt(current.health) < 10n ** 18n
         ? "Underfunded"
-        : health < (reserve ?? 1)
+        : BigInt(current.health) < BigInt(protocol.buffer) * 10n ** 14n
           ? "Watch"
           : "Healthy";
   const blockCurrent = network && now / 1000 - network.time <= 120 && !failed;
@@ -134,6 +137,11 @@ export function Dashboard({ initialName }: { initialName: string | null }) {
     ledger = items.filter((i) => !["decision", "fixing"].includes(i.category));
   const lastRent = s?.rent.state === "ready" ? s.rent.data : null;
   const name = s?.name ?? initialName;
+  const canBuy = Boolean(
+    name &&
+      blockCurrent &&
+      hasFreshFixing(protocol?.rows, Math.floor(now / 1000)),
+  );
   const cursor = next === undefined ? activity?.next : next;
   async function loadEarlier() {
     if (!cursor) return;
@@ -184,8 +192,8 @@ export function Dashboard({ initialName }: { initialName: string | null }) {
               machine endowment. Hedera schedules its rent, even while the agent
               is offline.
             </p>
-            <a className="btn btn-dark" href={name ? "#buy" : "#prices"}>
-              {name ? "Get a signed fixing" : "Inspect compute prices"}{" "}
+            <a className="btn btn-dark" href={canBuy ? "#buy" : "#prices"}>
+              {canBuy ? "Get a signed fixing" : "Inspect compute prices"}{" "}
               <span aria-hidden="true">↗</span>
             </a>
           </div>
@@ -455,6 +463,13 @@ export function Dashboard({ initialName }: { initialName: string | null }) {
               </small>
             </div>
           </dl>
+          {runway && (
+            <Note>
+              <strong>Zero-yield runway</strong> · {runway.years} years of rent
+              at the machine’s on-chain annual price of ${runway.annual},
+              observed {timestamp(runway.observed)}.
+            </Note>
+          )}
           {protocol && (
             <Note>
               Simulated annual yield {(protocol.apy / 100).toFixed(2)}% · Target

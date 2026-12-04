@@ -25,6 +25,38 @@ export type Machine = {
   due: number;
   schedule: Address | null;
 };
+export function hasFreshFixing(
+  rows: readonly OracleRow[] | undefined,
+  nowSeconds: number,
+) {
+  return (
+    rows?.some(
+      (row) =>
+        row.annual !== null &&
+        BigInt(row.annual) > 0n &&
+        row.observed !== null &&
+        row.observed > 0 &&
+        row.observed <= nowSeconds &&
+        nowSeconds - row.observed <= 36 * 3600,
+    ) ?? false
+  );
+}
+
+export function zeroYieldRunway(
+  machine: Machine | null | undefined,
+  rows: readonly OracleRow[],
+) {
+  if (!machine || BigInt(machine.health) >= 10n ** 18n) return null;
+  const row = rows.find((r) => r.sku === machine.sku);
+  if (!row?.annual || !row.observed || BigInt(row.annual) <= 0n) return null;
+  const value = BigInt(machine.value),
+    hundredths = (value * 100n) / BigInt(row.annual);
+  const years =
+    value > 0n && hundredths === 0n
+      ? "less than 0.01"
+      : units(String(hundredths), 2);
+  return { years, annual: units(row.annual), observed: row.observed };
+}
 export type Chain = {
   address: Address;
   publisher: Address;
@@ -90,6 +122,7 @@ export const timestamp = (seconds: number) =>
 export const categoryNames: Record<string, string> = {
   "owner-capital": "Owner capital",
   "data-input": "Purchased input data",
+  "unclassified-outflow": "Other transfer out",
   "outside-revenue": "External revenue",
   rent: "Provider rent",
   inference: "Inference expense",

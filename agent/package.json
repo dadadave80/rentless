@@ -8,8 +8,19 @@
     "publish": "bun src/main.ts publish",
     "decide": "bun src/main.ts decide",
     "test": "bun test test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "buy": "bun src/main.ts buy",
+    "prices": "bun src/main.ts prices",
+    "init-topic": "bun src/main.ts init-topic",
+    "books": "bun src/main.ts books",
+    "flush": "bun src/main.ts flush"
   },
-  "dependencies": {"@hiero-ledger/sdk":"2.91.0","viem":"2.58.10"},
-  "devDependencies": {"@types/bun":"1.4.5","typescript":"5.9.3"}
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.91.0",
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
 }

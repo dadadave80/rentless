@@ -1,0 +1,13 @@
+out/
+cache/
+broadcast/
+node_modules/
+.next/
+*.tsbuildinfo
+.env*
+!.env.example
+.vercel/
+.wrangler/
+.DS_Store
+*.sqlite*
+.rentless/

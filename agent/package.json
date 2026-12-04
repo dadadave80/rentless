@@ -1,0 +1,15 @@
+{
+  "name": "@rentless/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts serve",
+    "publish": "bun src/main.ts publish",
+    "decide": "bun src/main.ts decide",
+    "test": "bun test test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {"@hiero-ledger/sdk":"2.91.0","viem":"2.58.10"},
+  "devDependencies": {"@types/bun":"1.4.5","typescript":"5.9.3"}
+}

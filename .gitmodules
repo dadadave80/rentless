@@ -1,0 +1,4 @@
+[submodule "lib/lattice"]
+	path = lib/lattice
+	url = https://github.com/dadadave80/lattice
+	branch = dev

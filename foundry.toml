@@ -1,0 +1,35 @@
+[profile.default]
+solc = "0.8.36"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 1_000_000
+via_ir = false
+bytecode_hash = "ipfs"
+cbor_metadata = true
+ast = true
+libs = ["lib"]
+fs_permissions = [{ access = "read", path = "out" }]
+remappings = [
+    "@lattice/=lib/lattice/src/",
+    "@lattice-script/=lib/lattice/script/",
+    "@lattice-test/=lib/lattice/test/",
+    "@diamond/=lib/lattice/lib/diamond-lib/src/",
+    "@diamond-script/=lib/lattice/lib/diamond-lib/script/",
+    "@diamond-test/=lib/lattice/lib/diamond-lib/test/",
+    "diamond-lib/=lib/lattice/lib/diamond-lib/",
+    "forge-std/=lib/lattice/lib/forge-std/src/",
+]
+
+[profile.ci]
+build_info = true
+extra_output = ["storageLayout"]
+
+[profile.hedera]
+evm_version = "cancun"
+
+[rpc_endpoints]
+hedera = "${HEDERA_RPC_URL}"
+sepolia = "${SEPOLIA_RPC_URL}"
+
+[fmt]
+sort_imports = true

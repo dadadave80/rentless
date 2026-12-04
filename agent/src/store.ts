@@ -12,7 +12,8 @@ export type Ledger = {
     | "network-fee"
     | "data-input"
     | "reinvestment"
-    | "rent";
+    | "rent"
+    | "unclassified-outflow";
   amount: string;
   unit: "USD6" | "USDC6" | "tinybar";
   delivery?: "received" | "unavailable";
@@ -67,17 +68,42 @@ export class Store {
       [id, JSON.stringify(value)],
     );
   }
-  log(id: string, entry: Audit) {
-    this.db.run("INSERT OR IGNORE INTO audit (id,body) VALUES (?,?)", [
+  log(id: string, entry: Audit, linkedHcsTx?: string) {
+    this.db.run("INSERT OR IGNORE INTO audit (id,body,tx) VALUES (?,?,?)", [
       id,
       JSON.stringify(entry),
+      linkedHcsTx ?? null,
     ]);
+  }
+  logEvmFee(
+    hash: string,
+    fee: bigint,
+    funding: "agent" | "owner-sponsored" | "endowment",
+  ) {
+    // Honor the historical rent watcher key if an earlier version already posted this transaction.
+    if (
+      this.db
+        .query<{ id: string }, [string]>("SELECT id FROM audit WHERE id=?")
+        .get("scheduled-gas:" + hash)
+    )
+      return;
+    this.log("gas:" + hash, {
+      v: 1,
+      kind: "ledger",
+      category: "network-fee",
+      unit: "tinybar",
+      amount: String(fee),
+      counterparty: "Hedera",
+      tx: hash,
+      funding,
+    });
   }
   async flush(submit: (data: Audit, id: string) => Promise<string>) {
     for (const row of this.db
-      .query<{ id: string; body: string }, []>(
-        "SELECT id,body FROM audit WHERE tx IS NULL ORDER BY rowid LIMIT 100",
-      )
+      .query<
+        { id: string; body: string },
+        []
+      >("SELECT id,body FROM audit WHERE tx IS NULL ORDER BY rowid LIMIT 100")
       .all()) {
       const tx = await submit(JSON.parse(row.body), row.id);
       this.db.run("UPDATE audit SET tx=? WHERE id=?", [tx, row.id]);
@@ -85,9 +111,10 @@ export class Store {
   }
   returnedSale(id: string) {
     const row = this.db
-      .query<{ fixing: string; receipt: string | null }, [string]>(
-        "SELECT fixing,receipt FROM sales WHERE id=?",
-      )
+      .query<
+        { fixing: string; receipt: string | null },
+        [string]
+      >("SELECT fixing,receipt FROM sales WHERE id=?")
       .get(id);
     return row?.receipt
       ? {
@@ -98,9 +125,10 @@ export class Store {
   }
   pendingSale(id: string) {
     const row = this.db
-      .query<{ fixing: string; payload: string }, [string]>(
-        "SELECT fixing,payload FROM sales WHERE id=? AND receipt IS NULL",
-      )
+      .query<
+        { fixing: string; payload: string },
+        [string]
+      >("SELECT fixing,payload FROM sales WHERE id=? AND receipt IS NULL")
       .get(id);
     return row
       ? {
@@ -142,16 +170,17 @@ export class Store {
   grossRevenue() {
     return this.db
       .query<{ body: string }, []>(
-        "SELECT body FROM audit WHERE json_extract(body,'$.category')='outside-revenue'",
+        "SELECT body FROM audit WHERE json_extract(body,'$.unit')='USDC6' AND json_extract(body,'$.category')='outside-revenue'",
       )
       .all()
       .reduce((n, r) => n + BigInt((JSON.parse(r.body) as Ledger).amount), 0n);
   }
   revenueAvailable() {
     const rows = this.db
-      .query<{ body: string }, []>(
-        "SELECT body FROM audit WHERE json_extract(body,'$.category') IN ('outside-revenue','reinvestment','data-input')",
-      )
+      .query<
+        { body: string },
+        []
+      >("SELECT body FROM audit WHERE json_extract(body,'$.unit')='USDC6' AND json_extract(body,'$.category') IN ('outside-revenue','reinvestment','data-input','unclassified-outflow')")
       .all();
     const reserved = BigInt(
       this.get<{ quote: Quote }>("input:pending")?.quote.amount ?? "0",

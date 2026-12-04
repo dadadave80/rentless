@@ -9,23 +9,38 @@ import {
 } from "./payments";
 import { json } from "./prices";
 
-import { confirmed, mirrorTx } from "./mirror-settlement";
-type VerifiedOrder = { id: string; tx: string; payer: string; quote: Quote };
+import { confirmed, mirrorPastExpiry, mirrorTx } from "./mirror-settlement";
+type VerifiedOrder = {
+  id: string;
+  tx: string;
+  payer: string;
+  quote: Quote;
+  expired?: boolean;
+  validSeconds?: number;
+};
 export async function recoverSales(
   store: Store,
   mirror: string,
   owners: ReadonlySet<string>,
 ) {
   const pending = store.db
-    .query<{ body: string }, []>(
-      "SELECT state.body FROM state JOIN sales ON sales.id=json_extract(state.body,'$.id') WHERE state.id LIKE 'settlement:%' AND sales.receipt IS NULL ORDER BY COALESCE(json_extract(state.body,'$.checked'),0) LIMIT 20",
-    )
+    .query<
+      { body: string },
+      []
+    >("SELECT state.body FROM state JOIN sales ON sales.id=json_extract(state.body,'$.id') WHERE state.id LIKE 'settlement:%' AND sales.receipt IS NULL AND json_extract(state.body,'$.expired') IS NOT 1 ORDER BY COALESCE(json_extract(state.body,'$.checked'),0) LIMIT 20")
     .all();
   for (const { body } of pending) {
     const order = JSON.parse(body) as VerifiedOrder;
-    const found = await confirmed(order, mirror);
+    const record = "settlement:" + order.tx;
+    store.set(record, { ...order, checked: Date.now() });
+    let found = await confirmed(order, mirror);
+    const expires =
+      Number(order.tx.split("@")[1]) + (order.validSeconds ?? 180);
+    if (!found && (await mirrorPastExpiry(mirror, expires))) {
+      found = await confirmed(order, mirror);
+      if (!found) store.set(record, { ...order, expired: true });
+    }
     if (found) store.finishSale(order.id, found, order.quote.amount, owners);
-    else store.set("settlement:" + order.tx, { ...order, checked: Date.now() });
   }
 }
 export async function settleDurably(
@@ -41,7 +56,11 @@ export async function settleDurably(
   );
   if (
     !(native instanceof TransferTransaction) ||
-    native.tokenTransfers.size !== 1
+    native.tokenTransfers.size !== 1 ||
+    native.hbarTransfers.size !== 0 ||
+    native.nftTransfers.size !== 0 ||
+    native.transactionValidDuration <= 0 ||
+    native.transactionValidDuration > q.maxTimeoutSeconds
   )
     throw Error("Expected one native HTS transfer");
   const legs = native.tokenTransfers.get(q.asset);
@@ -68,6 +87,8 @@ export async function settleDurably(
   if (prior) {
     const found = await confirmed(prior, mirror);
     if (found) return found;
+    if (prior.expired)
+      throw Error("Payment expired without a confirmed transfer");
   }
   const call = (method: string) =>
     json(base.replace(/\/$/, "") + "/" + method, {
@@ -90,7 +111,13 @@ export async function settleDurably(
       verified.payer !== q.extra.feePayer)
   )
     throw Error("Facilitator rejected payment");
-  const order: VerifiedOrder = { id, tx, payer, quote: q };
+  const order: VerifiedOrder = {
+    id,
+    tx,
+    payer,
+    quote: q,
+    validSeconds: native.transactionValidDuration,
+  };
   store.db.transaction(() => {
     const existing = bound();
     if (existing && existing.payer !== order.payer)

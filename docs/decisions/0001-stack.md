@@ -6,4 +6,4 @@ Hedera testnet hosts the treasury, ERC-1155 machine claims and ERC-4626 vault. N
 
 Vercel serves the public app. A stable Bun host needs an HTTPS origin and durable storage. A Vercel daemon alone provides neither a public feed endpoint nor persistent SQLite. The operator can use an existing disk-backed machine with a Cloudflare hostname. GitHub Actions runs build and test jobs. The repo has no mainnet deployment path or hosted subgraph.
 
-The written product and design specifications are stored outside Git under the owner's designated specifications directory.
+The canonical planning documents live in the owner’s external specifications directory. The owner authorized submission copies of SPEC.md, ARCHITECTURE.md, PLAN.md and DESIGN.md at the repository root.

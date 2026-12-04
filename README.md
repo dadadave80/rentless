@@ -42,3 +42,7 @@ If the real USDC association fails, the owner may deploy DemoUSD and a separatel
 Built during ETHGlobal Agentic Markets for the From Scratch track. The owner’s pre-existing MIT-licensed Lattice dependency is pinned to `47af60dca2356da6699cd1cc6873566ac50e4014`; it and its submodules retain their upstream authorship. Rentless-specific contracts, agent, UI, ENS integration, tests and documentation are event work. The earlier event scaffold supplied the starting wallet lifecycle, build conventions and receipt parser. The Corpus project inspired the question of an agent paying for its own compute. Rentless uses its own implementation.
 
 Codex assisted with the project-authored files under src, test, script, scripts, identity, spikes, web, agent and docs, as well as root configuration and prose. Generated contract bindings derive from Foundry artifacts. ENS deployment addresses derive from the official ENS deployment release. No claim of sole human authorship or independent external audit is made. Contracts are unaudited and testnet only. [Lattice](https://github.com/dadadave80/lattice) · [Sponsor requirements](docs/prizes/TRANSCRIPTION.md) · [Testing](docs/testing.md)
+
+## Submission artifacts
+
+The owner authorized publication of the [specification](SPEC.md), [architecture](ARCHITECTURE.md), [delivery plan](PLAN.md) and [design](DESIGN.md). The original private handoff is awaiting a separate disclosure decision.

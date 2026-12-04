@@ -1,0 +1,23 @@
+# Rentless architecture
+
+## Transaction boundaries
+
+The writer signs each price with EIP-712 under domain Rentless, version 1, chain 296 and the deployed Diamond. The primary type is Fixing(bytes32 machineType,uint128 annualUsd6,uint64 observedAt). The machine identifier is keccak256 of its UTF-8 SKU. A relayer cannot substitute a new quote. The facet rejects old, future, repeated or unsigned observations and persists the last accepted fixing. The price publisher and bounded agent have distinct keys.
+
+The Lattice factory assembles one Diamond with ERC-4626 shares, ERC-1155 machine ownership, access control, a circuit breaker and custom facets. Shares behind machine IDs and reserve shares live in separately tracked balances. A holder never needs the agent's key to recover their remaining position. Simulated yield is reserve-backed. The schedule facet books the next provider payment through HSS at 0x16b and checks the response and schedule address. Native USDC must be associated with the Diamond through HTS at 0x167. A failing association may select the explicitly labelled demo asset for a new deployment. Feed settlement stays native test USDC.
+
+The project interface is src/IRentless.sol. Public calls include publishFixing/latestFixing, quote/endow/position, topUp/setFeedPrice/migrate/windDown, configuration and reserve access, armRent/payRent and associateAsset. FixingPublished, MachineEndowed, EndowmentIncreased, MachineMigrated, MachineClosed, RentScheduled and RentPaid identify the transition and relevant entities. The generated ABI includes types, indexed arguments, errors and contract-level units. scripts/bindings.ts reads actual artifacts and checks a successful chain-296 factory receipt before recording an address.
+
+## Sessions and evidence
+
+The publisher ingests AWS Lightsail container prices for Nano and Micro in us-east-1 and Azure Linux B1s in eastus. The commercial endpoint uses x402 v2 exact hedera:testnet and native USDC 0.0.429274. The facilitator’s supported response identifies its current fee payer. The buyer signs a transfer, the facilitator settles, and only then is the fixing returned. A durable SQLite journal separates receipt recovery, chain confirmation and HCS delivery. Multiple processes require shared coordination; deploy one writer per volume.
+
+Agent decisions are gated on material state change. A model proposes one of hold, top up, reprice, migrate or wind down, explains the trade-off and names an alternative. Preflight and contract limits bound the write. The topic schema uses versioned JSON envelopes. A fixing identifies SKU, annual amount, observation, signature, verifying contract and relay transaction. A decision carries its observation, action, rationale, alternative, status and optional transaction. Ledger rows carry category, integer amount string, unit, counterparty and transaction reference. Native network fees are in tinybars, revenue in micro-USDC and metered inference in micro-USD. Signing a ledger row does not settle an external bill. The implementation types in agent/src/store.ts and prices.ts are canonical. Topic submission requires a submit key. A reader checks operator identity and follows Mirror Node paging.
+
+The buyer reads ENSIP-26 context and an x402 endpoint extension, ENSIP-31 binary preferences, the ENSIP-11 receiving address and ENSIP-28 data listing/proof from the Sepolia Universal Resolver at one block. The consent domain is ENS Name Owned Accounts version 1 on 11155111. accountChainId is 296. EOA recovery or ERC-1271 verifies before the native account number is obtained from Mirror Node. Generated deployment addresses trace to the official ENS docs and release. No seller identity or payee is compiled as a constant.
+
+## Hosting
+
+The Next.js app is public on Vercel Hobby. A normal Bun process serves the seller and needs durable SQLite and native SDK connectivity. The initial deployment target is a single existing host with persistent disk and a Cloudflare HTTPS hostname/tunnel. No new paid host is assumed. Vercel Daemons provide compute with ephemeral storage; they need separate persistence and an HTTP ingress design. Cloudflare Containers require an eligible paid account and explicit disk persistence. Confirmation of a suitable existing host or approved credits is an operational prerequisite. GitHub Actions only runs CI. HSS owns rent timing independently of all these hosts.
+
+See [Vercel Daemons](https://vercel.com/docs/daemons), [Cloudflare container storage](https://developers.cloudflare.com/containers/faq/) and [Cloudflare container billing](https://developers.cloudflare.com/containers/platform/pricing/).

@@ -38,12 +38,16 @@ def main():
     def ens(*args):
         return json.loads(run([*cli_command, *args, "--chain", "sepolia", "--rpc", rpc, "--format", "json"], clean))
 
-    price = ens("price", parent)
     registered = not ens("available", parent)["available"]
     registrar = json.loads((ROOT / "generated/ens-sepolia.json").read_text())["ETHRegistrar"]
-    if price["version"] != "v2" or price["registrar"].lower() != registrar.lower():
-        raise ValueError("Unexpected registrar")
-    print(f"{parent}: available={not registered}, testnet registration quote={price['totalFormatted']} {price['tokenSymbol']}", flush=True)
+    price = None
+    if registered:
+        print(f"{parent}: registered", flush=True)
+    else:
+        price = ens("price", parent)
+        if price["version"] != "v2" or price["registrar"].lower() != registrar.lower():
+            raise ValueError("Unexpected registrar")
+        print(f"{parent}: available, testnet registration quote={price['totalFormatted']} {price['tokenSymbol']}", flush=True)
     if sys.argv[1:] != ["--apply"]:
         return
     # Consent is generated before the first spend so missing keys or URLs fail early.
@@ -96,7 +100,9 @@ def main():
         args = [parent,"--owner",owner,"--secret",path.read_text(),"--resolver",address]
         commit = ens("register","commit",*args)
         created = int(call(registrar,"commitmentAt(bytes32)(uint64)",commit["commitment"]))
-        if not created:
+        latest = int(json.loads(run(["cast","block","latest","--json","--rpc-url",rpc]))["timestamp"],16)
+        max_age = int(call(registrar,"MAX_COMMITMENT_AGE()(uint64)"))
+        if not created or latest >= created + max_age:
             apply(commit)
             created = int(call(registrar,"commitmentAt(bytes32)(uint64)",commit["commitment"]))
         required_age = int(call(registrar,"MIN_COMMITMENT_AGE()(uint64)"))

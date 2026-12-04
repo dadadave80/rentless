@@ -1,0 +1,32 @@
+name: Rentless
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Rentless checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        name: Report edits to existing tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo '### Existing tests changed' >> "$GITHUB_STEP_SUMMARY"
+          git diff --name-status --diff-filter=MDR "$BASE...$HEAD" -- ':(glob)test/**' ':(glob)**/*.test.ts' >> "$GITHUB_STEP_SUMMARY"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+      - run: bun install --frozen-lockfile
+      - run: bun run build

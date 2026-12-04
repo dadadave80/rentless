@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { privateKeyToAccount } from "viem/accounts";
@@ -23,6 +24,15 @@ function database() {
       "Mount a persistent volume and set AGENT_DB to its absolute SQLite path",
     );
   mkdirSync(dirname(path), { recursive: true });
+  // A separate SQLite lock leaves checkout writes available while excluding another signer process.
+  const lease = new Database(path + ".runner.sqlite", { create: true });
+  try {
+    lease.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE");
+  } catch {
+    lease.close();
+    throw Error("Another agent command already owns this database and signer");
+  }
+  process.once("exit", () => lease.close());
   return new Store(path);
 }
 function cors(response: Response) {

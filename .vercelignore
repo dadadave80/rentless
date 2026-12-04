@@ -1,0 +1,16 @@
+/lib/
+/script/
+/src/
+/test/
+/out/
+/cache/
+/broadcast/
+/docs/
+/spikes/
+/.githooks/
+/.github/
+/.rentless/
+.env*
+*.sqlite*
+**/node_modules
+**/.next

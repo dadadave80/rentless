@@ -1,5 +1,24 @@
 {
-  "compilerOptions": {"target":"ES2022","module":"Preserve","moduleResolution":"Bundler","strict":true,"noEmit":true,"skipLibCheck":true,"types":["bun"],"allowImportingTsExtensions":true},
-  "include":["identity/**/*.ts","scripts/**/*.ts","agent/**/*.ts","generated/**/*.ts"],
-  "exclude":["**/node_modules"]
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [
+      "bun"
+    ],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "identity/**/*.ts",
+    "scripts/**/*.ts",
+    "agent/**/*.ts",
+    "generated/**/*.ts",
+    "spikes/*.ts"
+  ],
+  "exclude": [
+    "**/node_modules"
+  ]
 }

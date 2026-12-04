@@ -3,15 +3,22 @@
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.5",
-  "workspaces": ["web", "agent"],
+  "workspaces": [
+    "web",
+    "agent"
+  ],
   "scripts": {
     "prepare": "git config --local core.hooksPath .githooks",
     "bindings": "forge build && bun scripts/bindings.ts",
     "test": "bun test ./identity ./scripts ./agent ./web && forge test",
-    "typecheck": "tsc --noEmit && bun run --cwd web typecheck",
+    "typecheck": "tsc --noEmit && bun run --cwd agent typecheck && bun run --cwd web typecheck",
     "check": "forge fmt --check && forge build && bun scripts/bindings.ts --check && bun run typecheck && bun run test",
     "build": "bun run check && bun run --cwd web build",
     "dev": "bun run --cwd web dev"
   },
-  "devDependencies": {"@types/bun":"1.4.5", "typescript":"5.9.3", "viem":"2.58.10"}
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3",
+    "viem": "2.58.10"
+  }
 }

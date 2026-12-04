@@ -28,7 +28,10 @@ for (const contract of names) {
   output.revision = path[1];
   output[contract] = getAddress(artifact.address);
 }
-await Bun.write(
-  new URL("../generated/ens-sepolia.json", import.meta.url),
-  JSON.stringify(output, null, 2) + "\n",
-);
+const file = Bun.file(new URL("../generated/ens-sepolia.json", import.meta.url));
+const result = JSON.stringify(output, null, 2) + "\n";
+if (Bun.argv[2] === "--check") {
+  if ((await file.text()) !== result) throw Error("Sepolia contracts changed. Refresh and review the ENS deployment manifest.");
+} else {
+  await Bun.write(file, result);
+}

@@ -39,7 +39,7 @@ SQLite journals the original order, fixing, signed transaction and HCS outbox. H
 
 ## Keep the feed online
 
-Run one Bun process and one writer for its account key and persistent database. Map an existing host's durable directory or Docker volume to `/data` and route an HTTPS Cloudflare Tunnel hostname on that host to HTTP port 8787. Configure `FEED_ORIGIN` with that external URL and set the same base URL in ENS. Keep the tunnel and the runner up for customers and judges. The offline-rent demonstration briefly stops the runner while leaving the Diamond funded.
+Run one Bun process and one writer for its account key and persistent database. Stop the service before starting manual publisher, decision or books commands against its database. The operating system releases the SQLite process lock after exit. Map an existing host's durable directory or Docker volume to `/data` and route an HTTPS Cloudflare Tunnel hostname on that host to HTTP port 8787. Configure `FEED_ORIGIN` with that external URL and set the same base URL in ENS. Keep the tunnel and the runner up for customers and judges. The offline-rent demonstration briefly stops the runner while leaving the Diamond funded.
 
 ```sh
 docker build -t rentless-agent -f agent/Dockerfile .

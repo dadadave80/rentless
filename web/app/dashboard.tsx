@@ -531,12 +531,21 @@ export function Dashboard({ initialName }: { initialName: string | null }) {
                     </small>
                   </div>
                   <span>
-                    {units(r.amount!, r.unit === "tinybar" ? 8 : 6)}{" "}
-                    {r.unit === "tinybar"
-                      ? "HBAR"
-                      : r.unit === "USDC6"
-                        ? "USDC"
-                        : "USD"}
+                    {r.shares ? (
+                      <>
+                        {units(r.shares)} vault shares
+                        <small>Nominal invoice · {units(r.amount!)} USD</small>
+                      </>
+                    ) : (
+                      <>
+                        {units(r.amount!, r.unit === "tinybar" ? 8 : 6)}{" "}
+                        {r.unit === "tinybar"
+                          ? "HBAR"
+                          : r.unit === "USDC6"
+                            ? "USDC"
+                            : "USD"}
+                      </>
+                    )}
                   </span>
                   <div>
                     <Evidence tx={r.tx}>Transaction</Evidence>

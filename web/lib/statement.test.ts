@@ -120,3 +120,31 @@ test("unclassified outflows remain a separate ledger category", () => {
     )?.title,
   ).toBe("Other transfer out");
 });
+
+test("a provider's noncash rent credit preserves its shares and nominal USD invoice separately", () => {
+  const credit = {
+    ...message,
+    category: "rent-share-credit",
+    unit: "USD6",
+    amount: "1200000",
+    shares: "1000001",
+  };
+  const actual = auditRow(envelope(credit), "0.0.234");
+  expect(actual?.title).toBe("Noncash provider rent credit");
+  expect(actual?.category).toBe("rent-share-credit");
+  expect(units(actual!.shares!)).toBe("1.000001");
+  expect(units(actual!.amount!)).toBe("1.2");
+  for (const diff of [
+    { shares: undefined },
+    { shares: "1.000001" },
+    { shares: "0" },
+    { shares: "9".repeat(78) },
+    { unit: "USDC6" },
+  ])
+    expect(auditRow(envelope({ ...credit, ...diff }), "0.0.234")).toBeNull();
+  for (const category of ["rent", "outside-revenue"])
+    expect(
+      auditRow(envelope({ ...message, category, shares: "1000001" }), "0.0.234")
+        ?.shares,
+    ).toBeUndefined();
+});

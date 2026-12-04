@@ -299,15 +299,16 @@ async function rentEvents(
     ...c.contract,
     functionName: "configuration",
   });
-  if (BigInt(conf.asset) !== 429274n) return;
-  const key = "rent-block:" + c.address.toLowerCase() + ":" + part;
+  const nativeUsdc = BigInt(conf.asset) === 429274n;
+  // Rescan from deployment once so databases that only indexed cash rent recover earlier share credits.
+  const key = "rent-settlements-block:" + c.address.toLowerCase() + ":" + part;
   const start = BigInt(store.get<string>(key) || required("BOOKS_START_BLOCK"));
   const tip = await c.rpc.getBlockNumber();
   if (start > tip) return;
   const end = tip < start + 999n ? tip : start + 999n;
   const events = parseEventLogs({
     abi: rentlessAbi,
-    eventName: "RentPaid",
+    eventName: ["RentPaid", "RentCreditedInShares"],
     logs: await c.rpc.getLogs({
       address: c.address,
       fromBlock: start,
@@ -315,7 +316,11 @@ async function rentEvents(
     }),
   });
   for (const event of events) {
-    if (event.args.machineId !== BigInt(part)) continue;
+    if (
+      event.args.machineId !== BigInt(part) ||
+      (!nativeUsdc && event.eventName === "RentPaid")
+    )
+      continue;
     const hash = event.transactionHash;
     const receipt = await c.rpc.getTransactionReceipt({ hash });
     let funding: "agent" | "owner-sponsored" | "endowment" | undefined;
@@ -365,8 +370,13 @@ async function rentEvents(
       store.log("rent:" + hash + ":" + event.logIndex, {
         v: 1,
         kind: "ledger",
-        category: "rent",
-        unit: "USDC6",
+        ...(event.eventName === "RentPaid"
+          ? { category: "rent" as const, unit: "USDC6" as const }
+          : {
+              category: "rent-share-credit" as const,
+              unit: "USD6" as const,
+              shares: String(event.args.shares),
+            }),
         amount: String(event.args.rentUsd6),
         counterparty: event.args.provider,
         tx: hash,

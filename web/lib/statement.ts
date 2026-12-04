@@ -1,4 +1,4 @@
-import { formatUnits } from "viem";
+import { formatUnits, maxUint256 } from "viem";
 import type { Address } from "viem";
 import { skus, type Sku } from "../../agent/src/prices";
 
@@ -79,6 +79,7 @@ export type AuditRow = {
   category: string;
   amount?: string;
   unit?: string;
+  shares?: string;
   tx?: string;
   alternative?: string;
   fee?: { tx: string; funding: string };
@@ -125,6 +126,7 @@ export const categoryNames: Record<string, string> = {
   "unclassified-outflow": "Other transfer out",
   "outside-revenue": "External revenue",
   rent: "Provider rent",
+  "rent-share-credit": "Noncash provider rent credit",
   inference: "Inference expense",
   "network-fee": "Network fee",
   reinvestment: "Reinvested revenue",
@@ -197,9 +199,21 @@ export function auditRow(raw: unknown, operator: string): AuditRow | null {
     txHash(v.tx) &&
     typeof v.counterparty === "string"
   ) {
+    let shares: string | undefined;
+    if (v.category === "rent-share-credit") {
+      if (
+        v.unit !== "USD6" ||
+        !digitString(v.shares) ||
+        BigInt(v.shares) === 0n ||
+        BigInt(v.shares) > maxUint256
+      )
+        return null;
+      shares = v.shares;
+    }
     return {
       ...base,
       title: categoryNames[v.category],
+      shares,
       detail: v.counterparty,
       status: "recorded",
       category: v.category,

@@ -259,3 +259,135 @@ test("outbox restart accepts the recorded successful native HCS submission witho
     }
   }
 });
+
+test("rent cursor upgrade restores historical share credits beside cash, and accounts for each transaction fee once", async () => {
+  const { encodeAbiParameters, encodeEventTopics } = await import("viem");
+  const { rentlessAbi } = await import("../../generated/contracts");
+  const diamond = "0x0000000000000000000000000000000000000011";
+  const provider = "0x0000000000000000000000000000000000000022";
+  const h1 = ("0x" + "de".repeat(32)) as `0x${string}`,
+    h2 = ("0x" + "ef".repeat(32)) as `0x${string}`;
+  function log(
+    eventName: "RentPaid" | "RentCreditedInShares",
+    hash: typeof h1,
+    amount: bigint,
+    third: bigint,
+  ) {
+    return {
+      address: diamond,
+      transactionHash: hash,
+      logIndex: 1,
+      topics: encodeEventTopics({
+        abi: rentlessAbi,
+        eventName,
+        args: { machineId: 1n, provider },
+      }),
+      data: encodeAbiParameters(
+        [
+          { type: "uint256" },
+          { type: "uint256" },
+          { type: eventName === "RentPaid" ? "uint64" : "uint256" },
+        ],
+        [amount, 0n, third],
+      ),
+    };
+  }
+  const s = new Store(":memory:"),
+    oldCursor = "rent-block:" + diamond + ":1",
+    newCursor = "rent-settlements-block:" + diamond + ":1";
+  const cash = log("RentPaid", h1, 37n, 1700000000n),
+    credit = log("RentCreditedInShares", h2, 49n, 9876543210123456789n);
+  // Simulate the state left by the original cash-only indexer.
+  s.set(oldCursor, "101");
+  s.log("rent:" + h1 + ":1", {
+    v: 1,
+    kind: "ledger",
+    category: "rent",
+    unit: "USDC6",
+    amount: "37",
+    counterparty: provider,
+    tx: h1,
+  });
+  s.logEvmFee(h1, 10n, "endowment");
+  const blocks: bigint[] = [];
+  const c = {
+    address: diamond,
+    rpc: {
+      readContract: async () => ({
+        asset: "0x0000000000000000000000000000000000068cda",
+        agent: provider,
+      }),
+      getBlockNumber: async () => 100n,
+      getLogs: async ({ fromBlock }: { fromBlock: bigint }) => {
+        blocks.push(fromBlock);
+        return [cash, credit];
+      },
+      getTransactionReceipt: async () => ({
+        from: diamond,
+        gasUsed: 5n,
+        effectiveGasPrice: 20000000000n,
+      }),
+    },
+  } as unknown as Awaited<ReturnType<typeof connection>>;
+  const env = {
+    AGENT_ACCOUNT_ID: agent,
+    HEDERA_OPERATOR_ID: owner,
+    OWNER_ACCOUNT_IDS: owner,
+    BOOKS_START_TIMESTAMP: "1700000000",
+    BOOKS_START_BLOCK: "80",
+    POSITION_ID: "1",
+    HEDERA_MIRROR_URL: "https://mirror.example",
+  };
+  const before = Object.fromEntries(
+    Object.keys(env).map((k) => [k, process.env[k]]),
+  );
+  Object.assign(process.env, env);
+  const stub = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (url: RequestInfo | URL) => {
+        const u = new URL(String(url));
+        if (u.pathname.endsWith(h1) || u.pathname.endsWith(h2))
+          return Response.json({ timestamp: time });
+        if (u.searchParams.get("timestamp") === time)
+          return Response.json({
+            transactions: [{ ...base, name: "ETHEREUMTRANSACTION" }],
+          });
+        if (u.pathname === "/api/v1/contracts/results")
+          return Response.json({ results: [] });
+        return Response.json({ transactions: [] });
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  );
+  try {
+    await syncBooks(s, c);
+    await syncBooks(s, c);
+    expect(blocks).toEqual([80n]);
+    expect(s.get(newCursor)).toBe("101");
+    s.set(newCursor, "80");
+    await syncBooks(s, c);
+    const all = entries(s);
+    expect(
+      all
+        .filter((row) => row.category === "rent")
+        .map((row) => [row.amount, row.unit]),
+    ).toEqual([["37", "USDC6"]]);
+    expect(
+      all.filter((row) => row.category === "rent-share-credit"),
+    ).toMatchObject([
+      { amount: "49", unit: "USD6", shares: "9876543210123456789", tx: h2 },
+    ]);
+    expect(
+      all.filter((row) => row.category === "network-fee").map((row) => row.tx),
+    ).toEqual([h1, h2]);
+    expect(s.revenueAvailable()).toBe(0n);
+    expect(s.grossRevenue()).toBe(0n);
+  } finally {
+    stub.mockRestore();
+    s.db.close();
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

@@ -13,9 +13,11 @@ export type Ledger = {
     | "data-input"
     | "reinvestment"
     | "rent"
+    | "rent-share-credit"
     | "unclassified-outflow";
   amount: string;
   unit: "USD6" | "USDC6" | "tinybar";
+  shares?: string;
   delivery?: "received" | "unavailable";
   funding?: "agent" | "owner-sponsored" | "endowment";
   inputTokens?: number;
